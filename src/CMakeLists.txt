@@ -20,7 +20,17 @@ add_executable(pico_usb_blaster
     blaster.c
     cdc_uart.c
     ws2812.c
+    health.c
 )
+
+# What the probe says of itself (health.c): the commit it was built from. And how long its
+# main loop may take: a CMSIS-DAP command holds it while the target asks for patience.
+execute_process(COMMAND git describe --always --dirty --abbrev=10
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR} OUTPUT_VARIABLE BLASTER_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT BLASTER_VERSION)
+    set(BLASTER_VERSION unknown)
+endif()
+target_compile_definitions(pico_usb_blaster PRIVATE FIRMWARE_VERSION="${BLASTER_VERSION}" WATCHDOG_MS=8000)
 
 pico_generate_pio_header(pico_usb_blaster ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 pico_generate_pio_header(pico_usb_blaster ${CMAKE_CURRENT_LIST_DIR}/blaster_jtag.pio)
@@ -86,6 +96,7 @@ target_link_libraries(pico_usb_blaster PUBLIC
     hardware_pio
     hardware_uart
     hardware_irq
+    hardware_watchdog
 )
 
 pico_set_binary_type(pico_usb_blaster copy_to_ram)

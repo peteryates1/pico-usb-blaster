@@ -9,3 +9,4 @@ jtag_pintest
 jtag_wiggle
 # per-variant build trees (src/build-<variant>)
 /src/build-*/
+/test/test_health

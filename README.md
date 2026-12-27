@@ -255,3 +255,17 @@ And a 3D-printable enclosure. Instructions, STLs and a Fusion 360 source file ar
 [Teensy_Blaster](https://github.com/Memotech-Bill/Teensy_Blaster/),
 [usbd-blaster](https://github.com/sameer/usbd-blaster) and 20-year old forum posts
 * WS2812 PIO code taken from [pico-examples](https://github.com/raspberrypi/pico-examples)
+
+## It looks after itself
+
+For probes that work where nobody is near (jop-spinalhdl's status item 226), since
+2026-12-27, in `src/health.c`:
+
+- A watchdog starts it again if its main loop does not come round in 8 seconds.
+- If no host has configured it for 5 seconds, it leaves the bus and comes back.
+- It answers control requests to the device, also while it is at work: its version, why it
+  started and how long ago; to start again; to hang, to try the watchdog; and to go into
+  the boot loader, so new firmware needs no hand on the BOOTSEL button. `probe.py` sends them.
+
+`make -C test` tries it on the build machine, against stand-ins for the hardware. `health.c`,
+`health.h`, `probe.py` and the test are the same as in pico-dirtyJtag. **Not yet on a probe.**

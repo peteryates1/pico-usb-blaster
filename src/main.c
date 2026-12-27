@@ -37,6 +37,7 @@
 #include "blaster.h"
 #include "cdc_uart.h"
 #include "dap_swd.h"
+#include "health.h"
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
@@ -89,6 +90,7 @@ int main(void)
         board_init_after_tusb();
 
     TU_LOG1("Device running\r\n");
+    health_init();
 
     while (1)
     {
@@ -102,6 +104,7 @@ int main(void)
         dap_swd_task();
 #endif
         led_blinking_task();
+        health_task();
     }
 }
 
@@ -247,6 +250,10 @@ static bool handle_vendor_out_request(uint8_t rhport, tusb_control_request_t con
 
 bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request)
 {
+    // The probe's own requests, letters where FTDI's are numbers: health.c
+    if (request->bRequest == 'S' || request->bRequest == 'B' || request->bRequest == 'R' || request->bRequest == 'H')
+        return health_control(rhport, stage, request);
+
     if (stage != CONTROL_STAGE_SETUP)
         return true;
 
@@ -298,7 +305,7 @@ static void vendor_task(void)
         tx_ready -= txCount;
 
         if (tx_ready > 0)
-            memcpy(tx_buf + 2, tx_buf + 2 + txCount, tx_ready);
+            memmove(tx_buf + 2, tx_buf + 2 + txCount, tx_ready);   // the two overlap
     }
 }
 
