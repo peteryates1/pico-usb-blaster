@@ -10,14 +10,18 @@ machine that device has to be passed through as well, or the probe is gone from 
 `hang` stops its main loop on purpose: its watchdog has to bring it back.
 """
 import ctypes as C
+import glob
 import sys
 
 VALUE, INDEX = 0x4A4F, 0x504A           # health.c
+started = []
 usb = C.CDLL("libusb-1.0.so.0")
 P = C.c_void_p
 usb.libusb_error_name.restype = C.c_char_p
+usb.libusb_get_bus_number.argtypes = usb.libusb_get_device_address.argtypes = [P]
 usb.libusb_open.argtypes = [P, C.POINTER(P)]
 usb.libusb_close.argtypes = [P]
+usb.libusb_free_device_list.argtypes = [C.POINTER(P), C.c_int]
 usb.libusb_get_device_list.argtypes = [P, C.POINTER(C.POINTER(P))]
 usb.libusb_get_device_descriptor.argtypes = [P, C.c_char_p]
 usb.libusb_get_string_descriptor_ascii.argtypes = [P, C.c_uint8, C.c_char_p, C.c_int]
@@ -28,14 +32,35 @@ def error(r):
     return usb.libusb_error_name(r).decode()
 
 
+def address(serial):
+    """(bus, device) by Linux's own list, so that no other probe need be opened, or None."""
+    for path in glob.glob("/sys/bus/usb/devices/*/serial"):
+        try:
+            if open(path).read().strip().lower() == serial.lower():
+                here = path.rsplit("/", 1)[0]
+                return int(open(here + "/busnum").read()), int(open(here + "/devnum").read())
+        except OSError:                 # it left just now
+            pass
+    return None
+
+
 def probes(serial=None):
-    """(serial, open handle) of each; the caller closes them."""
-    context, devices = P(), C.POINTER(P)()
-    usb.libusb_init(C.byref(context))
-    for i in range(usb.libusb_get_device_list(context, C.byref(devices))):
+    """(serial, open handle) of each, or of that one; the caller closes them."""
+    # The default context, once: one for every call was never closed, and after some
+    # thousand of them libusb stops the program (stress.py, 2026-12-29).
+    if not started:
+        usb.libusb_init(None)
+        started.append(True)
+    wanted = address(serial) if serial else None
+    if serial and not wanted:
+        return []
+    found, devices = [], C.POINTER(P)()
+    for i in range(usb.libusb_get_device_list(None, C.byref(devices))):
         d = C.create_string_buffer(18)
         usb.libusb_get_device_descriptor(devices[i], d)
         if (d.raw[8] | d.raw[9] << 8, d.raw[10] | d.raw[11] << 8) not in ((0x1209, 0xC0CA), (0x09FB, 0x6001)):
+            continue
+        if wanted and wanted != (usb.libusb_get_bus_number(devices[i]), usb.libusb_get_device_address(devices[i])):
             continue
         handle = P()
         r = usb.libusb_open(devices[i], C.byref(handle))
@@ -44,9 +69,9 @@ def probes(serial=None):
             continue
         text = C.create_string_buffer(64)
         r = usb.libusb_get_string_descriptor_ascii(handle, d.raw[16], text, 64)
-        name = text.value.decode() if r >= 0 else f"(does not say its serial: {error(r)})"
-        if serial is None or serial.lower() == name.lower():
-            yield name, handle
+        found.append((text.value.decode() if r >= 0 else f"(does not say its serial: {error(r)})", handle))
+    usb.libusb_free_device_list(devices, 1)
+    return found
 
 
 def status(handle):
