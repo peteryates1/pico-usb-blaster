@@ -268,4 +268,6 @@ For probes that work where nobody is near (jop-spinalhdl's status item 226), sin
   the boot loader, so new firmware needs no hand on the BOOTSEL button. `probe.py` sends them.
 
 `make -C test` tries it on the build machine, against stand-ins for the hardware. `health.c`,
-`health.h`, `probe.py` and the test are the same as in pico-dirtyJtag. **Not yet on a probe.**
+`health.h`, `probe.py` and the test are the same as in pico-dirtyJtag. **At work on
+the carrier since 2026-12-30:** made to hang three times, back in 11 s each time; ten Quartus
+loads of an EP4CE115 of ten. J1 and J2 were not tried with it.
